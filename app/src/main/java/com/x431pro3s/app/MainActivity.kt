@@ -33,8 +33,28 @@ import com.x431pro3s.feature.settings.SettingsScreen
 import com.x431pro3s.feature.vehicle.VehicleScreen
 import com.x431pro3s.feature.vin_scanner.VinScannerScreen
 import dagger.hilt.android.AndroidEntryPoint
+import android.util.Base64
 import java.net.URLDecoder
 import java.net.URLEncoder
+
+private fun safeRouteEncode(value: String): String {
+    return Base64.encodeToString(
+        value.toByteArray(Charsets.UTF_8),
+        Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING
+    )
+}
+
+private fun safeRouteDecode(value: String): String {
+    return try {
+        val bytes = Base64.decode(
+            value,
+            Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING
+        )
+        String(bytes, Charsets.UTF_8)
+    } catch (e: Exception) {
+        value
+    }
+}
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
@@ -134,7 +154,8 @@ fun X431ProAppNavHost() {
         composable("vehicle") {
             VehicleScreen(
                 onSelectBrand = { brandId ->
-                    navController.navigate("model_selection/$brandId")
+                    val encodedBrand = safeRouteEncode(brandId)
+                    navController.navigate("model_selection/$encodedBrand")
                 },
                 onBack = { navController.popBackStack() }
             )
@@ -145,12 +166,14 @@ fun X431ProAppNavHost() {
             route = "model_selection/{brandId}",
             arguments = listOf(navArgument("brandId") { type = NavType.StringType })
         ) { backStackEntry ->
-            val brandId = backStackEntry.arguments?.getString("brandId") ?: "TOYOTA"
+            val rawBrand = backStackEntry.arguments?.getString("brandId") ?: "TOYOTA"
+            val brandId = safeRouteDecode(rawBrand)
             VehicleModelScreen(
                 brandName = brandId,
                 onSelectModel = { modelName ->
-                    val encodedModel = URLEncoder.encode(modelName, "UTF-8")
-                    navController.navigate("ecu_selection/$brandId/$encodedModel")
+                    val encodedBrand = safeRouteEncode(brandId)
+                    val encodedModel = safeRouteEncode(modelName)
+                    navController.navigate("ecu_selection/$encodedBrand/$encodedModel")
                 },
                 onBack = { navController.popBackStack() }
             )
@@ -164,16 +187,19 @@ fun X431ProAppNavHost() {
                 navArgument("modelName") { type = NavType.StringType }
             )
         ) { backStackEntry ->
-            val brandId = backStackEntry.arguments?.getString("brandId") ?: "TOYOTA"
+            val rawBrand = backStackEntry.arguments?.getString("brandId") ?: "TOYOTA"
             val rawModel = backStackEntry.arguments?.getString("modelName") ?: "General"
-            val modelName = try { URLDecoder.decode(rawModel, "UTF-8") } catch (e: Exception) { rawModel }
+            val brandId = safeRouteDecode(rawBrand)
+            val modelName = safeRouteDecode(rawModel)
 
             EcuSelectionScreen(
                 brandName = brandId,
                 modelName = modelName,
                 onSelectEcu = { ecuId, ecuName ->
-                    val encodedEcu = URLEncoder.encode(ecuName, "UTF-8")
-                    navController.navigate("diagnosis_session/$brandId/$rawModel/$encodedEcu")
+                    val encodedBrand = safeRouteEncode(brandId)
+                    val encodedModel = safeRouteEncode(modelName)
+                    val encodedEcu = safeRouteEncode(ecuName)
+                    navController.navigate("diagnosis_session/$encodedBrand/$encodedModel/$encodedEcu")
                 },
                 onBack = { navController.popBackStack() }
             )
@@ -188,11 +214,12 @@ fun X431ProAppNavHost() {
                 navArgument("ecuName") { type = NavType.StringType }
             )
         ) { backStackEntry ->
-            val brandId = backStackEntry.arguments?.getString("brandId") ?: "TOYOTA"
+            val rawBrand = backStackEntry.arguments?.getString("brandId") ?: "TOYOTA"
             val rawModel = backStackEntry.arguments?.getString("modelName") ?: "Vehicle"
             val rawEcu = backStackEntry.arguments?.getString("ecuName") ?: "ECM"
-            val modelName = try { URLDecoder.decode(rawModel, "UTF-8") } catch (e: Exception) { rawModel }
-            val ecuName = try { URLDecoder.decode(rawEcu, "UTF-8") } catch (e: Exception) { rawEcu }
+            val brandId = safeRouteDecode(rawBrand)
+            val modelName = safeRouteDecode(rawModel)
+            val ecuName = safeRouteDecode(rawEcu)
 
             DiagnosisScreen(
                 brandName = brandId,
@@ -236,7 +263,8 @@ fun X431ProAppNavHost() {
         composable("special_functions") {
             VehicleScreen(
                 onSelectBrand = { brandId ->
-                    navController.navigate("model_selection/$brandId")
+                    val encodedBrand = safeRouteEncode(brandId)
+                    navController.navigate("model_selection/$encodedBrand")
                 },
                 onBack = { navController.popBackStack() }
             )
