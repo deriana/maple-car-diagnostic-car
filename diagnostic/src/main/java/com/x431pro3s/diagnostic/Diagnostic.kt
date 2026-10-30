@@ -9,6 +9,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -202,18 +203,74 @@ class DiagnosticEngine @Inject constructor(
     }
 
     suspend fun readDtcs(): Result<List<DiagnosticTroubleCode>> = withContext(Dispatchers.IO) {
-        // Standard diagnostic trouble code query
-        val dummyList = listOf(
-            DiagnosticTroubleCode("P0100", "Mass or Volume Air Flow Circuit Malfunction", "Engine Control System"),
-            DiagnosticTroubleCode("P0300", "Random/Multiple Cylinder Misfire Detected", "Engine Control System"),
-            DiagnosticTroubleCode("C0035", "Left Front Wheel Speed Circuit Malfunction", "ABS / Brake System")
-        )
-        Result.success(dummyList)
+        val connState = hardwareChannel.connectionState.value
+        if (connState !is DiagnosticSessionState.Connected) {
+            return@withContext Result.failure(IllegalStateException("Dongle OBD2 belum terhubung. Silakan hubungkan dongle via Bluetooth terlebih dahulu."))
+        }
+
+        // Kirim perintah Mode 03 (Request Stored DTCs)
+        val result = hardwareChannel.sendCommand("03", timeoutMs = 2000)
+        if (result.isFailure) {
+            return@withContext Result.failure(
+                result.exceptionOrNull() ?: IOException("Tidak ada respon dari ECU kendaraan. Pastikan kunci kontak mobil posisi ON.")
+            )
+        }
+
+        val raw = result.getOrNull() ?: ""
+        AppLogger.i("DiagnosticEngine", "Raw DTC response dari ECU: $raw")
+
+        val dtcs = parseDtcResponse(raw)
+        Result.success(dtcs)
     }
 
     suspend fun clearDtcs(): Result<Boolean> = withContext(Dispatchers.IO) {
-        AppLogger.i("DiagnosticEngine", "Clear DTC requested (UDS Service 0x14 / 0x04)")
+        val connState = hardwareChannel.connectionState.value
+        if (connState !is DiagnosticSessionState.Connected) {
+            return@withContext Result.failure(IllegalStateException("Dongle OBD2 belum terhubung. Silakan hubungkan dongle via Bluetooth terlebih dahulu."))
+        }
+        val result = hardwareChannel.sendCommand("04", timeoutMs = 2000)
+        if (result.isFailure) {
+            return@withContext Result.failure(
+                result.exceptionOrNull() ?: IOException("Gagal menghapus DTC pada ECU. Pastikan kunci kontak posisi ON.")
+            )
+        }
         Result.success(true)
+    }
+
+    private fun parseDtcResponse(raw: String): List<DiagnosticTroubleCode> {
+        val clean = raw.replace("\r", " ").replace("\n", " ").replace(">", "").trim()
+        if (clean.contains("NO DATA", ignoreCase = true) || clean.contains("43 00") || clean.contains("4300") || clean.isBlank()) {
+            return emptyList()
+        }
+
+        val tokens = clean.split("\\s+".toRegex()).filter { it.length == 2 }
+        val dtcs = mutableListOf<DiagnosticTroubleCode>()
+
+        val startIndex = tokens.indexOfFirst { it.equals("43", ignoreCase = true) }
+        if (startIndex >= 0 && startIndex + 2 < tokens.size) {
+            var i = startIndex + 2
+            while (i + 1 < tokens.size) {
+                val b1 = tokens[i].toIntOrNull(16) ?: break
+                val b2 = tokens[i + 1].toIntOrNull(16) ?: break
+                if (b1 == 0 && b2 == 0) {
+                    i += 2
+                    continue
+                }
+                val prefix = when ((b1 and 0xC0) ushr 6) {
+                    0 -> "P"
+                    1 -> "C"
+                    2 -> "B"
+                    3 -> "U"
+                    else -> "P"
+                }
+                val d1 = (b1 and 0x3F).toString(16).uppercase()
+                val d2 = b2.toString(16).padStart(2, '0').uppercase()
+                val code = "$prefix$d1$d2"
+                dtcs.add(DiagnosticTroubleCode(code, "Kode kerusakan terdeteksi oleh sistem komputer kendaraan", "Engine / Vehicle ECU", DtcStatus.ACTIVE))
+                i += 2
+            }
+        }
+        return dtcs
     }
 
     suspend fun stopSession() = withContext(Dispatchers.IO) {

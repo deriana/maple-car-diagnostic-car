@@ -194,17 +194,11 @@ class DiagnosticRepositoryImpl @Inject constructor(
     }
 
     override suspend fun readDtcCodes(): Result<List<DiagnosticTroubleCode>> {
-        return Result.success(
-            listOf(
-                DiagnosticTroubleCode("P0300", "Random/Multiple Cylinder Misfire Detected", "Engine", DtcStatus.ACTIVE),
-                DiagnosticTroubleCode("P0171", "System Too Lean (Bank 1)", "Fuel & Air", DtcStatus.PENDING),
-                DiagnosticTroubleCode("C0200", "Right Front Wheel Speed Sensor Signal Malfunction", "ABS", DtcStatus.ACTIVE)
-            )
-        )
+        return engine.readDtcs()
     }
 
     override suspend fun clearDtcCodes(): Result<Boolean> {
-        return Result.success(true)
+        return engine.clearDtcs()
     }
 
     override fun observeLiveSensorStream(): Flow<List<LiveSensorStream>> = flow {
@@ -241,10 +235,8 @@ class HardwareAdapterRepositoryImpl @Inject constructor(
     override val connectionState: Flow<DiagnosticSessionState> = bluetoothManager.connectionState
 
     override fun scanAvailableAdapters(): Flow<List<AdapterDevice>> = flow {
-        val sampleList = listOf(
-            AdapterDevice("00:11:22:33:44:55", "EasyDiag 966890039465", "966890039465", isPaired = true)
-        )
-        emit(sampleList)
+        val realDevices = bluetoothManager.scanDevices()
+        emit(realDevices)
     }
 
     override suspend fun connectAdapter(device: AdapterDevice): Result<Boolean> {

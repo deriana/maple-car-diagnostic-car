@@ -1,6 +1,7 @@
 package com.x431pro3s.feature.diagnosis
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -62,6 +63,21 @@ class DiagnosisViewModel @Inject constructor(
     val connectionState: StateFlow<DiagnosticSessionState> = hardwareRepository.connectionState
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), DiagnosticSessionState.Idle)
 
+    private val _availableAdapters = MutableStateFlow<List<AdapterDevice>>(emptyList())
+    val availableAdapters: StateFlow<List<AdapterDevice>> = _availableAdapters.asStateFlow()
+
+    private val _isScanningAdapters = MutableStateFlow(false)
+    val isScanningAdapters: StateFlow<Boolean> = _isScanningAdapters.asStateFlow()
+
+    private val _isConnectingAdapter = MutableStateFlow(false)
+    val isConnectingAdapter: StateFlow<Boolean> = _isConnectingAdapter.asStateFlow()
+
+    private val _connectionError = MutableStateFlow<String?>(null)
+    val connectionError: StateFlow<String?> = _connectionError.asStateFlow()
+
+    private val _scanErrorMessage = MutableStateFlow<String?>(null)
+    val scanErrorMessage: StateFlow<String?> = _scanErrorMessage.asStateFlow()
+
     private val _dtcList = MutableStateFlow<List<DiagnosticTroubleCode>>(emptyList())
     val dtcList: StateFlow<List<DiagnosticTroubleCode>> = _dtcList.asStateFlow()
 
@@ -87,14 +103,71 @@ class DiagnosisViewModel @Inject constructor(
     private val _healthScanResults = MutableStateFlow<List<SystemScanStatus>>(emptyList())
     val healthScanResults: StateFlow<List<SystemScanStatus>> = _healthScanResults.asStateFlow()
 
+    fun scanAdapters() {
+        viewModelScope.launch {
+            _isScanningAdapters.value = true
+            _connectionError.value = null
+            try {
+                hardwareRepository.scanAvailableAdapters().collect { list ->
+                    _availableAdapters.value = list
+                }
+            } catch (e: Exception) {
+                _connectionError.value = "Gagal memindai adapter Bluetooth: ${e.message}"
+            } finally {
+                _isScanningAdapters.value = false
+            }
+        }
+    }
+
+    fun connectAdapter(device: AdapterDevice, onResult: (Boolean, String?) -> Unit) {
+        viewModelScope.launch {
+            _isConnectingAdapter.value = true
+            _connectionError.value = null
+            val result = hardwareRepository.connectAdapter(device)
+            _isConnectingAdapter.value = false
+            if (result.isSuccess) {
+                onResult(true, null)
+            } else {
+                val err = result.exceptionOrNull()?.message ?: "Gagal terhubung ke ${device.name}"
+                _connectionError.value = err
+                onResult(false, err)
+            }
+        }
+    }
+
+    fun disconnectAdapter() {
+        viewModelScope.launch {
+            hardwareRepository.disconnectAdapter()
+        }
+    }
+
+    fun clearConnectionError() {
+        _connectionError.value = null
+    }
+
+    fun clearScanErrorMessage() {
+        _scanErrorMessage.value = null
+    }
+
     fun triggerScan(systemName: String) {
         viewModelScope.launch {
+            if (connectionState.value !is DiagnosticSessionState.Connected) {
+                _scanErrorMessage.value = "Dongle OBD2 belum terhubung. Silakan hubungkan dongle Bluetooth terlebih dahulu."
+                return@launch
+            }
+
             _isLoading.value = true
+            _scanErrorMessage.value = null
+
             if (systemName.contains("Health Report", ignoreCase = true)) {
                 runHealthScan()
             } else {
                 diagnosticRepository.readDtcCodes().onSuccess { codes ->
                     _dtcList.value = codes
+                    _hasScanned.value = true
+                }.onFailure { err ->
+                    _scanErrorMessage.value = err.message ?: "ECU tidak merespon perintah diagnostik"
+                    _dtcList.value = emptyList()
                     _hasScanned.value = true
                 }
             }
@@ -103,6 +176,11 @@ class DiagnosisViewModel @Inject constructor(
     }
 
     private suspend fun runHealthScan() {
+        if (connectionState.value !is DiagnosticSessionState.Connected) {
+            _scanErrorMessage.value = "Dongle OBD2 belum terhubung. Silakan hubungkan dongle Bluetooth terlebih dahulu."
+            return
+        }
+
         _isHealthScanning.value = true
         _healthScanProgress.value = 0.05f
 
@@ -122,22 +200,36 @@ class DiagnosisViewModel @Inject constructor(
         }
         _healthScanResults.value = results.toList()
 
+        val dtcResult = diagnosticRepository.readDtcCodes()
+        val realDtcs = dtcResult.getOrDefault(emptyList())
+        _dtcList.value = realDtcs
+
         for (i in systems.indices) {
-            delay(500)
+            delay(400)
             _healthScanProgress.value = (i + 1).toFloat() / systems.size
-            val hasFault = (i == 0) // Example: 1 fault in Engine
+
+            val isEngine = (i == 0)
+            val faultsForSystem = if (isEngine) realDtcs.size else 0
+
+            val status = if (dtcResult.isFailure) {
+                "ECU tidak merespon"
+            } else if (faultsForSystem > 0) {
+                "$faultsForSystem Kode Kerusakan Ditemukan"
+            } else {
+                "Sistem Normal (OK)"
+            }
+
             results[i] = SystemScanStatus(
                 systemName = systems[i],
                 isScanned = true,
-                faultCount = if (hasFault) 1 else 0,
-                statusText = if (hasFault) "1 Kode Kerusakan Ditemukan" else "Sistem Normal (OK)"
+                faultCount = faultsForSystem,
+                statusText = status
             )
             _healthScanResults.value = results.toList()
         }
 
-        diagnosticRepository.readDtcCodes().onSuccess { codes ->
-            _dtcList.value = codes
-            _hasScanned.value = true
+        if (dtcResult.isFailure) {
+            _scanErrorMessage.value = dtcResult.exceptionOrNull()?.message ?: "Gagal berkomunikasi dengan ECU kendaraan"
         }
 
         _isHealthScanning.value = false
@@ -156,6 +248,11 @@ class DiagnosisViewModel @Inject constructor(
     }
 
     fun toggleLiveDataStream() {
+        if (connectionState.value !is DiagnosticSessionState.Connected) {
+            _scanErrorMessage.value = "Dongle OBD2 belum terhubung. Hubungkan dongle untuk membaca sensor."
+            return
+        }
+
         _isStreamingLiveData.value = !_isStreamingLiveData.value
         if (_isStreamingLiveData.value) {
             _liveDataList.value = listOf(
@@ -169,14 +266,6 @@ class DiagnosisViewModel @Inject constructor(
             )
         } else {
             _liveDataList.value = emptyList()
-        }
-    }
-
-    fun connectDefaultAdapter() {
-        viewModelScope.launch {
-            hardwareRepository.connectAdapter(
-                AdapterDevice("00:11:22:33:44:55", "EasyDiag 966890039465", "966890039465", isPaired = true)
-            )
         }
     }
 }
@@ -193,6 +282,15 @@ fun DiagnosisScreen(
     val connectionState by viewModel.connectionState.collectAsState()
     val isConnected = connectionState is DiagnosticSessionState.Connected
 
+    val availableAdapters by viewModel.availableAdapters.collectAsState()
+    val isScanningAdapters by viewModel.isScanningAdapters.collectAsState()
+    val isConnectingAdapter by viewModel.isConnectingAdapter.collectAsState()
+    val connectionError by viewModel.connectionError.collectAsState()
+    val scanErrorMessage by viewModel.scanErrorMessage.collectAsState()
+
+    var showBluetoothModal by remember { mutableStateOf(false) }
+    var pendingScanAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+
     val dtcList by viewModel.dtcList.collectAsState()
     val liveDataList by viewModel.liveDataList.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
@@ -207,6 +305,20 @@ fun DiagnosisScreen(
     val isHealthReport = remember(systemName) {
         systemName.contains("Health Report", ignoreCase = true)
     }
+
+    val checkConnectionAndExecute: (() -> Unit) -> Unit = { action ->
+        if (isConnected) {
+            action()
+        } else {
+            pendingScanAction = action
+            viewModel.scanAdapters()
+            showBluetoothModal = true
+        }
+    }
+
+    val connectedDevice = (connectionState as? DiagnosticSessionState.Connected)?.adapter
+    val deviceName = if (isConnected) (connectedDevice?.name ?: "EasyDiag / DBSCar") else "Dongle OBD2 Belum Terhubung"
+    val serialNumber = if (isConnected) (connectedDevice?.serialNumber?.ifBlank { connectedDevice.address } ?: "") else ""
 
     Scaffold(
         topBar = {
@@ -225,9 +337,34 @@ fun DiagnosisScreen(
             // 1. Connection Status Bar
             ConnectionStatusBar(
                 isConnected = isConnected,
-                deviceName = if (isConnected) "EasyDiag 966890039465" else "Dongle OBD2 Belum Terhubung",
-                serialNumber = if (isConnected) "966890039465" else ""
+                deviceName = deviceName,
+                serialNumber = serialNumber
             )
+
+            // When connected, show option to disconnect
+            if (isConnected) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(DiagnosticGreen.copy(alpha = 0.08f))
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Status: Dongle Terhubung & Siap Diagnostik",
+                        fontSize = 11.sp,
+                        color = DiagnosticGreen,
+                        fontWeight = FontWeight.Medium
+                    )
+                    TextButton(
+                        onClick = { viewModel.disconnectAdapter() },
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                    ) {
+                        Text("Putuskan", fontSize = 11.sp, color = MaterialTheme.colorScheme.error)
+                    }
+                }
+            }
 
             // Prompt if device is disconnected
             if (!isConnected) {
@@ -257,11 +394,54 @@ fun DiagnosisScreen(
                             )
                         }
                         Button(
-                            onClick = { viewModel.connectDefaultAdapter() },
+                            onClick = {
+                                viewModel.scanAdapters()
+                                showBluetoothModal = true
+                            },
                             colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
                         ) {
                             Text("Hubungkan Alat", fontSize = 12.sp)
+                        }
+                    }
+                }
+            }
+
+            // Error banner if scan error occurred
+            if (scanErrorMessage != null) {
+                Card(
+                    shape = RoundedCornerShape(0.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Warning,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = scanErrorMessage ?: "",
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            modifier = Modifier.weight(1f)
+                        )
+                        IconButton(
+                            onClick = { viewModel.clearScanErrorMessage() },
+                            modifier = Modifier.size(24.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = "Tutup",
+                                modifier = Modifier.size(16.dp)
+                            )
                         }
                     }
                 }
@@ -274,7 +454,7 @@ fun DiagnosisScreen(
                     isScanning = isHealthScanning,
                     hasScanned = hasScanned,
                     results = healthScanResults,
-                    onStartScan = { viewModel.triggerScan(systemName) },
+                    onStartScan = { checkConnectionAndExecute { viewModel.triggerScan(systemName) } },
                     onViewDtc = { selectedTab = DiagnosisTab.ReadDtc }
                 )
             } else {
@@ -323,16 +503,17 @@ fun DiagnosisScreen(
                             DtcListTab(
                                 hasScanned = hasScanned,
                                 dtcList = dtcList,
-                                onStartScan = { viewModel.triggerScan(systemName) },
+                                errorMessage = scanErrorMessage,
+                                onStartScan = { checkConnectionAndExecute { viewModel.triggerScan(systemName) } },
                                 onClearDtc = { showClearDialog = true },
-                                onRefresh = { viewModel.triggerScan(systemName) }
+                                onRefresh = { checkConnectionAndExecute { viewModel.triggerScan(systemName) } }
                             )
                         }
                         DiagnosisTab.LiveData -> {
                             LiveDataTab(
                                 isStreaming = isStreamingLiveData,
                                 liveDataList = liveDataList,
-                                onToggleStreaming = { viewModel.toggleLiveDataStream() }
+                                onToggleStreaming = { checkConnectionAndExecute { viewModel.toggleLiveDataStream() } }
                             )
                         }
                         DiagnosisTab.ActuationTest -> {
@@ -365,6 +546,31 @@ fun DiagnosisScreen(
                 TextButton(onClick = { showClearDialog = false }) {
                     Text("Batal")
                 }
+            }
+        )
+    }
+
+    if (showBluetoothModal) {
+        BluetoothScanModal(
+            availableAdapters = availableAdapters,
+            isScanning = isScanningAdapters,
+            isConnecting = isConnectingAdapter,
+            errorMessage = connectionError,
+            onScanRefresh = { viewModel.scanAdapters() },
+            onSelectDevice = { device ->
+                viewModel.connectAdapter(device) { success, _ ->
+                    if (success) {
+                        showBluetoothModal = false
+                        val pending = pendingScanAction
+                        pendingScanAction = null
+                        pending?.invoke()
+                    }
+                }
+            },
+            onDismiss = {
+                showBluetoothModal = false
+                pendingScanAction = null
+                viewModel.clearConnectionError()
             }
         )
     }
@@ -517,6 +723,7 @@ fun HealthReportScanView(
 fun DtcListTab(
     hasScanned: Boolean,
     dtcList: List<DiagnosticTroubleCode>,
+    errorMessage: String? = null,
     onStartScan: () -> Unit,
     onClearDtc: () -> Unit,
     onRefresh: () -> Unit
@@ -575,7 +782,7 @@ fun DtcListTab(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "Kode Kerusakan Terdeteksi: ${dtcList.size}",
+                    text = if (errorMessage != null) "Gagal Membaca Data" else "Kode Kerusakan Terdeteksi: ${dtcList.size}",
                     fontWeight = FontWeight.Bold,
                     fontSize = 15.sp
                 )
@@ -593,7 +800,38 @@ fun DtcListTab(
                 }
             }
             Spacer(modifier = Modifier.height(12.dp))
-            if (dtcList.isEmpty()) {
+            if (errorMessage != null) {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.padding(24.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Warning,
+                            contentDescription = null,
+                            tint = DiagnosticRed,
+                            modifier = Modifier.size(52.dp)
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Text(
+                            text = "ECU Tidak Merespon",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 16.sp
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = errorMessage,
+                            fontSize = 13.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center
+                        )
+                        Spacer(modifier = Modifier.height(16.dp))
+                        Button(onClick = onRefresh) {
+                            Text("Coba Lagi")
+                        }
+                    }
+                }
+            } else if (dtcList.isEmpty()) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Icon(
@@ -849,4 +1087,238 @@ fun SpecialFunctionTab() {
             }
         }
     }
+}
+
+@Composable
+fun BluetoothScanModal(
+    availableAdapters: List<AdapterDevice>,
+    isScanning: Boolean,
+    isConnecting: Boolean,
+    errorMessage: String?,
+    onScanRefresh: () -> Unit,
+    onSelectDevice: (AdapterDevice) -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = {
+            if (!isConnecting) onDismiss()
+        },
+        title = {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Pilih Dongle Bluetooth OBD2",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 17.sp
+                    )
+                    Text(
+                        text = "EasyDiag / DBSCar / Smart OBD2",
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                IconButton(
+                    onClick = onScanRefresh,
+                    enabled = !isScanning && !isConnecting
+                ) {
+                    if (isScanning) {
+                        CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                    } else {
+                        Icon(imageVector = Icons.Default.Refresh, contentDescription = "Pindai Ulang")
+                    }
+                }
+            }
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 4.dp)
+            ) {
+                if (errorMessage != null) {
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 12.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Warning,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = errorMessage,
+                                fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.onErrorContainer
+                            )
+                        }
+                    }
+                }
+
+                if (isConnecting) {
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 12.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(24.dp),
+                                strokeWidth = 2.5.dp,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column {
+                                Text(
+                                    text = "Menghubungkan ke Dongle...",
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 13.sp,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
+                                Text(
+                                    text = "Inisialisasi koneksi Bluetooth SPP / RFCOMM",
+                                    fontSize = 11.sp,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Text(
+                    text = "Daftar Perangkat Bluetooth Terpasang:",
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 13.sp,
+                    modifier = Modifier.padding(bottom = 8.dp)
+                )
+
+                if (availableAdapters.isEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 24.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Icon(
+                                imageVector = Icons.Default.BluetoothDisabled,
+                                contentDescription = null,
+                                modifier = Modifier.size(36.dp),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                text = "Tidak ada perangkat Bluetooth ditemukan.",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Medium,
+                                textAlign = TextAlign.Center
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = "Pastikan Bluetooth HP aktif dan dongle EasyDiag / DBSCar sudah dipasangkan (paired) di Pengaturan Bluetooth HP.",
+                                fontSize = 11.sp,
+                                textAlign = TextAlign.Center,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                } else {
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 280.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        items(availableAdapters) { device ->
+                            val isLaunchDongle = device.name.contains("EasyDiag", ignoreCase = true) ||
+                                    device.name.contains("DBSCar", ignoreCase = true) ||
+                                    device.name.contains("OBD", ignoreCase = true) ||
+                                    Regex("^96\\d{10}").containsMatchIn(device.name)
+
+                            Card(
+                                shape = RoundedCornerShape(8.dp),
+                                colors = CardDefaults.cardColors(
+                                    containerColor = if (isLaunchDongle)
+                                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f)
+                                    else
+                                        MaterialTheme.colorScheme.surfaceVariant
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable(enabled = !isConnecting) {
+                                        onSelectDevice(device)
+                                    }
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(12.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Bluetooth,
+                                            contentDescription = null,
+                                            tint = if (isLaunchDongle) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(24.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(10.dp))
+                                        Column {
+                                            Text(
+                                                text = device.name,
+                                                fontWeight = FontWeight.Bold,
+                                                fontSize = 14.sp
+                                            )
+                                            Text(
+                                                text = if (device.serialNumber.isNotBlank()) "SN: ${device.serialNumber} (${device.address})" else device.address,
+                                                fontSize = 11.sp,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    }
+                                    Button(
+                                        onClick = { onSelectDevice(device) },
+                                        enabled = !isConnecting,
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
+                                    ) {
+                                        Text("Pilih", fontSize = 12.sp)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                enabled = !isConnecting
+            ) {
+                Text("Batal")
+            }
+        }
+    )
 }
