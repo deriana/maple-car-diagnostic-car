@@ -22,6 +22,8 @@ android {
         ndk {
             abiFilters.addAll(listOf("armeabi-v7a", "arm64-v8a"))
         }
+
+        setProperty("archivesBaseName", "MapleCar")
     }
 
     buildTypes {

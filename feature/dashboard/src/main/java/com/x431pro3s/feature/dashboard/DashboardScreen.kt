@@ -68,7 +68,7 @@ fun DashboardScreen(
     Scaffold(
         topBar = {
             DiagnosticTopBar(
-                title = "Launch X-431 PRO3S",
+                title = "MAPLE CAR",
                 subtitle = "Automotive Diagnostic Workstation"
             )
         }
