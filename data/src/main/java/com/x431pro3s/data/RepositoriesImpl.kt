@@ -166,14 +166,14 @@ class VehicleRepositoryImpl @Inject constructor(
 
     override suspend fun getSystemsForModel(modelId: String): List<EcuSystemInfo> {
         return listOf(
-            EcuSystemInfo("auto_scan", "🔍 Health Report (Scan Semua Modul Sekaligus)", "ALL-SYS", "V1.0", null, "Full Diagnostic Inspection"),
-            EcuSystemInfo("ecm", "🚀 Engine / ECM (Electronic Control Module)", "89661-AUTO", "V4.2", null, "Injeksi Bensin/Solar, Busi, Throttle, O2 Sensor"),
-            EcuSystemInfo("abs", "🛑 ABS / VSC (Anti-lock Brake System & Anti-Slip)", "89540-AUTO", "V2.1", null, "Pompa ABS, Rem, Wheel Speed Sensor"),
-            EcuSystemInfo("srs", "🛡️ SRS / Airbag (Safety Restraint System)", "89170-AUTO", "V1.8", null, "Kantung Udara & Sensor Tabrakan"),
-            EcuSystemInfo("tcm", "⚙️ Transmission / TCM (AT / CVT Gearbox)", "89530-AUTO", "V3.0", null, "Solenoid Matic, Tekanan Oli Transmisi"),
-            EcuSystemInfo("eps", "⚡ EPS (Electric Power Steering)", "89650-AUTO", "V1.5", null, "Motor Setir Elektrik, Sensor Torsi Kemudi"),
-            EcuSystemInfo("bcm", "🔑 BCM / Body Control Module (Kelistrikan & Kunci)", "89220-AUTO", "V2.0", null, "Smart Key, Immobilizer, Alarm, Central Lock, Lampu"),
-            EcuSystemInfo("ac", "❄️ A/C (Air Conditioning System)", "88650-AUTO", "V1.0", null, "Kompresor AC, Sensor Suhu Kabin, Fan")
+            EcuSystemInfo("auto_scan", "Health Report (Scan Semua Modul)", "ALL-SYS", "V1.0", null, "Pemeriksaan Diagnostik Seluruh Sistem"),
+            EcuSystemInfo("ecm", "Engine / ECM (Electronic Control Module)", "89661-AUTO", "V4.2", null, "Injeksi Bensin/Solar, Busi, Throttle, O2 Sensor"),
+            EcuSystemInfo("abs", "ABS / VSC (Anti-lock Brake System)", "89540-AUTO", "V2.1", null, "Pompa ABS, Rem, Wheel Speed Sensor"),
+            EcuSystemInfo("srs", "SRS / Airbag (Safety Restraint System)", "89170-AUTO", "V1.8", null, "Kantung Udara dan Sensor Tabrakan"),
+            EcuSystemInfo("tcm", "Transmission / TCM (AT / CVT Gearbox)", "89530-AUTO", "V3.0", null, "Solenoid Matic, Tekanan Oli Transmisi"),
+            EcuSystemInfo("eps", "EPS (Electric Power Steering)", "89650-AUTO", "V1.5", null, "Motor Setir Elektrik, Sensor Torsi Kemudi"),
+            EcuSystemInfo("bcm", "BCM / Body Control Module", "89220-AUTO", "V2.0", null, "Smart Key, Immobilizer, Alarm, Central Lock, Lampu"),
+            EcuSystemInfo("ac", "A/C (Air Conditioning System)", "88650-AUTO", "V1.0", null, "Kompresor AC, Sensor Suhu Kabin, Fan")
         )
     }
 
