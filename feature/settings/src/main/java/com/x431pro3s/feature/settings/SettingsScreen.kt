@@ -16,6 +16,7 @@ import com.x431pro3s.core.designsystem.DiagnosticTopBar
 
 @Composable
 fun SettingsScreen(
+    onNavigateToDataMover: () -> Unit = {},
     onBack: () -> Unit
 ) {
     var isMetricUnit by remember { mutableStateOf(true) }
@@ -142,6 +143,37 @@ fun SettingsScreen(
                 fontFamily = FontFamily.Monospace,
                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
             )
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            Card(
+                shape = RoundedCornerShape(10.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(14.dp)) {
+                    Text(
+                        text = "Alat Pemindah Data Mobil (Data Mover)",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 14.sp,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "Salin data kendaraan dari Flashdisk OTG atau folder Download langsung ke penyimpanan aplikasi tanpa repot atur folder manual.",
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Button(
+                        onClick = onNavigateToDataMover,
+                        shape = RoundedCornerShape(6.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Buka Alat Pindah Data Mobil")
+                    }
+                }
+            }
         }
     }
 }

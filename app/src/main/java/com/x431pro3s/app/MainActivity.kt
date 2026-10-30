@@ -30,6 +30,7 @@ import com.x431pro3s.feature.diagnosis.DiagnosisScreen
 import com.x431pro3s.feature.ecu.EcuSelectionScreen
 import com.x431pro3s.feature.ecu.VehicleModelScreen
 import com.x431pro3s.feature.settings.AboutScreen
+import com.x431pro3s.feature.settings.DataMoverScreen
 import com.x431pro3s.feature.settings.SettingsScreen
 import com.x431pro3s.feature.vehicle.VehicleScreen
 import com.x431pro3s.feature.vin_scanner.VinScannerScreen
@@ -257,6 +258,13 @@ fun X431ProAppNavHost() {
 
         composable("settings") {
             SettingsScreen(
+                onNavigateToDataMover = { navController.navigate("data_mover") },
+                onBack = { navController.popBackStack() }
+            )
+        }
+
+        composable("data_mover") {
+            DataMoverScreen(
                 onBack = { navController.popBackStack() }
             )
         }
