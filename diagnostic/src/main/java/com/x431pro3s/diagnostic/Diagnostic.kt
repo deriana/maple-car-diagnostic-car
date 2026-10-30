@@ -19,8 +19,8 @@ class VehicleDatabaseLoader @Inject constructor() {
     }
 
     /**
-     * Finds the CNLAUNCH vehicles directory on primary internal storage, SD card, or Scoped Storage.
-     * Automatically discovers serial number directories (e.g. 966890039465 or 969190xxx).
+     * Finds the vehicle database directory on primary internal storage, SD card, or Scoped Storage.
+     * Prioritizes Maple Car directory paths, with full fallback compatibility for legacy cnlaunch paths.
      */
     fun getVehiclesRootDirectory(serialNo: String = DEFAULT_SERIAL): File {
         val candidateRoots = listOf(
@@ -29,34 +29,55 @@ class VehicleDatabaseLoader @Inject constructor() {
             File("/sdcard")
         )
 
-        for (base in candidateRoots) {
-            // 1. Direct path with specified serial
-            val exact = File(base, "cnlaunch/X431Pro3S/$serialNo/DIAGNOSTIC/VEHICLES")
-            if (exact.exists() && exact.isDirectory) return exact
+        val folderNames = listOf(
+            "maplecar",
+            "MapleCar",
+            "cnlaunch/maplecar",
+            "cnlaunch/MapleCar",
+            "cnlaunch/X431Pro3S",
+            "cnlaunch/X430",
+            "cnlaunch"
+        )
 
-            // 2. Auto-discovery of any serial folder under cnlaunch/X431Pro3S/
-            val pro3sDir = File(base, "cnlaunch/X431Pro3S")
-            if (pro3sDir.exists() && pro3sDir.isDirectory) {
-                val serialDirs = pro3sDir.listFiles { f -> f.isDirectory } ?: emptyArray()
-                for (sDir in serialDirs) {
-                    val candidate = File(sDir, "DIAGNOSTIC/VEHICLES")
-                    if (candidate.exists() && candidate.isDirectory) {
-                        AppLogger.i("VehicleDatabaseLoader", "Auto-discovered vehicle database at: ${candidate.absolutePath}")
-                        return candidate
+        for (base in candidateRoots) {
+            for (sub in folderNames) {
+                // 1. Direct path with specified serial
+                val direct = File(base, "$sub/$serialNo/DIAGNOSTIC/VEHICLES")
+                if (direct.exists() && direct.isDirectory) {
+                    AppLogger.i("VehicleDatabaseLoader", "Found vehicle database at: ${direct.absolutePath}")
+                    return direct
+                }
+
+                // 2. Direct path without serial (flat structure)
+                val flat = File(base, "$sub/DIAGNOSTIC/VEHICLES")
+                if (flat.exists() && flat.isDirectory) {
+                    AppLogger.i("VehicleDatabaseLoader", "Found flat vehicle database at: ${flat.absolutePath}")
+                    return flat
+                }
+
+                // 3. Auto-discovery of any serial subfolder
+                val parentDir = File(base, sub)
+                if (parentDir.exists() && parentDir.isDirectory) {
+                    val subDirs = parentDir.listFiles { f -> f.isDirectory } ?: emptyArray()
+                    for (sDir in subDirs) {
+                        val candidate = File(sDir, "DIAGNOSTIC/VEHICLES")
+                        if (candidate.exists() && candidate.isDirectory) {
+                            AppLogger.i("VehicleDatabaseLoader", "Auto-discovered vehicle database at: ${candidate.absolutePath}")
+                            return candidate
+                        }
                     }
                 }
             }
-
-            // 3. Fallback without X431Pro3S subfolder (e.g. cnlaunch/DIAGNOSTIC/VEHICLES)
-            val fallback = File(base, "cnlaunch/DIAGNOSTIC/VEHICLES")
-            if (fallback.exists() && fallback.isDirectory) return fallback
         }
 
         // Fallback to local workspace cnlaunch folder if testing in dev environment
-        val devLocalPath = File("/home/deryana/Dokumen/REVERSE ENGINERING/cnlaunch/X431Pro3S/$serialNo/DIAGNOSTIC/VEHICLES")
-        if (devLocalPath.exists()) return devLocalPath
+        val devLocalMaple = File("/home/deryana/Dokumen/REVERSE ENGINERING/cnlaunch_hemat/cnlaunch/X431Pro3S/$serialNo/DIAGNOSTIC/VEHICLES")
+        if (devLocalMaple.exists()) return devLocalMaple
 
-        return File(Environment.getExternalStorageDirectory(), "cnlaunch/X431Pro3S/$serialNo/DIAGNOSTIC/VEHICLES")
+        val devLocalLegacy = File("/home/deryana/Dokumen/REVERSE ENGINERING/cnlaunch/X431Pro3S/$serialNo/DIAGNOSTIC/VEHICLES")
+        if (devLocalLegacy.exists()) return devLocalLegacy
+
+        return File(Environment.getExternalStorageDirectory(), "maplecar/$serialNo/DIAGNOSTIC/VEHICLES")
     }
 
     /**

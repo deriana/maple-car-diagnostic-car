@@ -30,14 +30,15 @@ def copy_preset(preset_name, selected_brands, dest_root):
     src_base = "/home/deryana/Dokumen/REVERSE ENGINERING/cnlaunch/X431Pro3S/966890039465"
     src_vehicles = os.path.join(src_base, "DIAGNOSTIC/VEHICLES")
     
-    dest_vehicles = os.path.join(dest_root, "cnlaunch/X431Pro3S/966890039465/DIAGNOSTIC/VEHICLES")
+    # Creates primary maplecar path, and cnlaunch/maplecar path
+    dest_vehicles = os.path.join(dest_root, "maplecar/966890039465/DIAGNOSTIC/VEHICLES")
     os.makedirs(dest_vehicles, exist_ok=True)
     
     # Copy root identifier files if any exist
     for item in os.listdir(src_base):
         src_item = os.path.join(src_base, item)
         if os.path.isfile(src_item):
-            shutil.copy2(src_item, os.path.join(dest_root, "cnlaunch/X431Pro3S/966890039465", item))
+            shutil.copy2(src_item, os.path.join(dest_root, "maplecar/966890039465", item))
             
     print(f"[*] Copying {preset_name} into: {dest_vehicles}")
     copied_count = 0
@@ -57,7 +58,7 @@ def copy_preset(preset_name, selected_brands, dest_root):
             print(f"  [!] Brand {brand} not found in source, skipping.")
             
     print(f"\n[SUCCESS] Successfully exported {copied_count} brands ({total_copied_bytes / (1024**2):.1f} MB) to:")
-    print(f"          {dest_root}/cnlaunch/")
+    print(f"          {dest_root}/maplecar/")
 
 if __name__ == "__main__":
     if len(sys.argv) < 2:

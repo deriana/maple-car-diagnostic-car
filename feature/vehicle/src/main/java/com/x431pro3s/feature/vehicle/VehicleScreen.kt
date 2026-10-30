@@ -86,7 +86,30 @@ fun VehicleScreen(
 
             if (filteredBrands.isEmpty()) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text("No vehicle databases found for this region.")
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.padding(24.dp)
+                    ) {
+                        androidx.compose.foundation.Image(
+                            painter = androidx.compose.ui.res.painterResource(id = com.x431pro3s.core.designsystem.R.drawable.mascot_maple),
+                            contentDescription = "Maple Mascot",
+                            modifier = Modifier.size(130.dp)
+                        )
+                        Spacer(modifier = Modifier.height(16.dp))
+                        Text(
+                            text = "Database Kendaraan Belum Ditemukan",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 17.sp,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = "Salin folder 'maplecar' atau 'cnlaunch' ke memori internal HP (/sdcard/maplecar/) untuk memuat data scan mobil.",
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                            fontSize = 13.sp,
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
+                        )
+                    }
                 }
             } else {
                 LazyVerticalGrid(

@@ -1,5 +1,6 @@
 package com.x431pro3s.feature.dashboard
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -16,6 +17,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -62,7 +64,7 @@ fun DashboardScreen(
         DashboardMenuItem("Special Function", "Oil, EPB, SAS, Battery, Throttle", Icons.Default.Build, "special_functions"),
         DashboardMenuItem("Bluetooth Adapter", "EasyDiag / DBSCar Pairing", Icons.Default.Bluetooth, "bluetooth"),
         DashboardMenuItem("Diagnostic History", "Saved Scans & Records", Icons.Default.History, "history"),
-        DashboardMenuItem("Settings", "Units (Metric), Language, Network", Icons.Default.Settings, "settings")
+        DashboardMenuItem("Settings", "Units (Metric), Storage Path, Logger", Icons.Default.Settings, "settings")
     )
 
     Scaffold(
@@ -84,7 +86,45 @@ fun DashboardScreen(
                 serialNumber = "966890039465"
             )
 
-            Spacer(modifier = Modifier.height(16.dp))
+            // Maple Mascot Greeting Banner Card
+            Card(
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Image(
+                        painter = painterResource(id = com.x431pro3s.core.designsystem.R.drawable.mascot_maple),
+                        contentDescription = "Maple Mascot",
+                        modifier = Modifier
+                            .size(72.dp)
+                            .padding(end = 8.dp)
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "MAPLE CAR Workstation",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 17.sp,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = "Offline OBD2 Diagnostic Scanner Ready. Pilih menu di bawah untuk mulai scan kendaraan.",
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
 
             Text(
                 text = "Diagnostic Operations",
@@ -93,7 +133,7 @@ fun DashboardScreen(
                 modifier = Modifier.padding(horizontal = 16.dp)
             )
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(8.dp))
 
             LazyVerticalGrid(
                 columns = GridCells.Adaptive(minSize = 220.dp),
@@ -129,7 +169,7 @@ fun DashboardCard(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(16.dp),
-            verticalArrangement = Arrangement.SpaceBetween
+            verticalArrangement = Arrangement.Center
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -138,23 +178,26 @@ fun DashboardCard(
             ) {
                 Icon(
                     imageVector = item.icon,
-                    contentDescription = null,
+                    contentDescription = item.title,
                     tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(32.dp)
+                    modifier = Modifier.size(36.dp)
                 )
+                if (item.badge != null) {
+                    Badge { Text(text = item.badge) }
+                }
             }
-            Column {
-                Text(
-                    text = item.title,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 16.sp
-                )
-                Text(
-                    text = item.subtitle,
-                    fontSize = 12.sp,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
-                )
-            }
+            Spacer(modifier = Modifier.height(12.dp))
+            Text(
+                text = item.title,
+                fontWeight = FontWeight.Bold,
+                fontSize = 16.sp,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = item.subtitle,
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
 }

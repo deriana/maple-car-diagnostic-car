@@ -1,16 +1,26 @@
 package com.x431pro3s.app
 
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.os.Environment
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.core.content.ContextCompat
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import com.x431pro3s.core.common.AppLogger
 import com.x431pro3s.core.designsystem.X431ProTheme
 import com.x431pro3s.feature.bluetooth.BluetoothScreen
 import com.x431pro3s.feature.dashboard.DashboardScreen
@@ -22,8 +32,20 @@ import dagger.hilt.android.AndroidEntryPoint
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
+
+    private val permissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { permissions ->
+        permissions.forEach { (perm, isGranted) ->
+            AppLogger.i("MainActivity", "Permission $perm -> granted=$isGranted")
+        }
+        checkAndRequestManageStorage()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        requestAllStartupPermissions()
+
         setContent {
             X431ProTheme(darkTheme = true) {
                 Surface(
@@ -31,6 +53,55 @@ class MainActivity : ComponentActivity() {
                     color = MaterialTheme.colorScheme.background
                 ) {
                     X431ProAppNavHost()
+                }
+            }
+        }
+    }
+
+    private fun requestAllStartupPermissions() {
+        val permissionsToRequest = mutableListOf(
+            Manifest.permission.CAMERA,
+            Manifest.permission.ACCESS_FINE_LOCATION,
+            Manifest.permission.ACCESS_COARSE_LOCATION
+        )
+
+        // Storage permissions for Android 10 and below
+        if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.Q) {
+            permissionsToRequest.add(Manifest.permission.READ_EXTERNAL_STORAGE)
+            permissionsToRequest.add(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+        }
+
+        // Bluetooth runtime permissions for Android 12+ (API 31+)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            permissionsToRequest.add(Manifest.permission.BLUETOOTH_SCAN)
+            permissionsToRequest.add(Manifest.permission.BLUETOOTH_CONNECT)
+        }
+
+        val missing = permissionsToRequest.filter {
+            ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED
+        }
+
+        if (missing.isNotEmpty()) {
+            AppLogger.i("MainActivity", "Requesting missing startup permissions: $missing")
+            permissionLauncher.launch(missing.toTypedArray())
+        } else {
+            checkAndRequestManageStorage()
+        }
+    }
+
+    private fun checkAndRequestManageStorage() {
+        // For Android 11+ (API 30+), Scoped Storage requires MANAGE_EXTERNAL_STORAGE for reading external offline databases
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            if (!Environment.isExternalStorageManager()) {
+                AppLogger.i("MainActivity", "Prompting MANAGE_EXTERNAL_STORAGE permission for Android 11+")
+                try {
+                    val intent = Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION).apply {
+                        data = Uri.parse("package:$packageName")
+                    }
+                    startActivity(intent)
+                } catch (e: Exception) {
+                    val fallbackIntent = Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)
+                    startActivity(fallbackIntent)
                 }
             }
         }
@@ -68,7 +139,7 @@ fun X431ProAppNavHost() {
         composable("vin_scanner") {
             VinScannerScreen(
                 onVinConfirmed = { vin ->
-                    navController.navigate("diagnosis")
+                    navController.navigate("vehicle")
                 },
                 onBack = { navController.popBackStack() }
             )
@@ -80,6 +151,17 @@ fun X431ProAppNavHost() {
         }
         composable("settings") {
             SettingsScreen(
+                onBack = { navController.popBackStack() }
+            )
+        }
+        composable("special_functions") {
+            VehicleScreen(
+                onSelectBrand = { navController.navigate("diagnosis") },
+                onBack = { navController.popBackStack() }
+            )
+        }
+        composable("history") {
+            DiagnosisScreen(
                 onBack = { navController.popBackStack() }
             )
         }
