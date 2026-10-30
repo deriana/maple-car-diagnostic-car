@@ -19,18 +19,44 @@ class VehicleDatabaseLoader @Inject constructor() {
     }
 
     /**
-     * Finds the CNLAUNCH vehicles directory on primary internal storage or external SD.
+     * Finds the CNLAUNCH vehicles directory on primary internal storage, SD card, or Scoped Storage.
+     * Automatically discovers serial number directories (e.g. 966890039465 or 969190xxx).
      */
     fun getVehiclesRootDirectory(serialNo: String = DEFAULT_SERIAL): File {
-        val externalStorage = Environment.getExternalStorageDirectory()
-        val standardPath = File(externalStorage, "cnlaunch/X431Pro3S/$serialNo/DIAGNOSTIC/VEHICLES")
-        if (standardPath.exists()) return standardPath
+        val candidateRoots = listOf(
+            Environment.getExternalStorageDirectory(),
+            File("/storage/emulated/0"),
+            File("/sdcard")
+        )
+
+        for (base in candidateRoots) {
+            // 1. Direct path with specified serial
+            val exact = File(base, "cnlaunch/X431Pro3S/$serialNo/DIAGNOSTIC/VEHICLES")
+            if (exact.exists() && exact.isDirectory) return exact
+
+            // 2. Auto-discovery of any serial folder under cnlaunch/X431Pro3S/
+            val pro3sDir = File(base, "cnlaunch/X431Pro3S")
+            if (pro3sDir.exists() && pro3sDir.isDirectory) {
+                val serialDirs = pro3sDir.listFiles { f -> f.isDirectory } ?: emptyArray()
+                for (sDir in serialDirs) {
+                    val candidate = File(sDir, "DIAGNOSTIC/VEHICLES")
+                    if (candidate.exists() && candidate.isDirectory) {
+                        AppLogger.i("VehicleDatabaseLoader", "Auto-discovered vehicle database at: ${candidate.absolutePath}")
+                        return candidate
+                    }
+                }
+            }
+
+            // 3. Fallback without X431Pro3S subfolder (e.g. cnlaunch/DIAGNOSTIC/VEHICLES)
+            val fallback = File(base, "cnlaunch/DIAGNOSTIC/VEHICLES")
+            if (fallback.exists() && fallback.isDirectory) return fallback
+        }
 
         // Fallback to local workspace cnlaunch folder if testing in dev environment
         val devLocalPath = File("/home/deryana/Dokumen/REVERSE ENGINERING/cnlaunch/X431Pro3S/$serialNo/DIAGNOSTIC/VEHICLES")
         if (devLocalPath.exists()) return devLocalPath
 
-        return standardPath
+        return File(Environment.getExternalStorageDirectory(), "cnlaunch/X431Pro3S/$serialNo/DIAGNOSTIC/VEHICLES")
     }
 
     /**

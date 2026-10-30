@@ -26,6 +26,7 @@
     <application
         android:name=".X431ProApplication"
         android:allowBackup="true"
+        android:requestLegacyExternalStorage="true"
         android:icon="@mipmap/ic_launcher"
         android:label="X-431 PRO3S"
         android:roundIcon="@mipmap/ic_launcher_round"
