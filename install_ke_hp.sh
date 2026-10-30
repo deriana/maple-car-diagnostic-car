@@ -78,17 +78,17 @@ if [ "$SDK_VER" -ge 30 ]; then
 fi
 
 # 3. Deploy Database (2.06 GB)
-echo "[3/4] Menyalin Database Mobil Hemat (2.06 GB) ke Memori Internal HP..."
-echo "      (Menyalin merek Jepang, Korea, & modul Reset Servis... Mohon tunggu 1-2 menit)"
-
-$ADB shell mkdir -p /storage/emulated/0/maplecar
-$ADB push "$DB_SRC" /storage/emulated/0/
-
-# Create symlink or duplicate folder for legacy cnlaunch compatibility
-$ADB shell mkdir -p /storage/emulated/0/cnlaunch/X431Pro3S/966890039465/DIAGNOSTIC
-$ADB shell cp -r /storage/emulated/0/maplecar/966890039465/DIAGNOSTIC/VEHICLES /storage/emulated/0/cnlaunch/X431Pro3S/966890039465/DIAGNOSTIC/ >/dev/null 2>&1 || true
-
-echo "[+] Database selesai disalin ke: /storage/emulated/0/maplecar/"
+DB_EXISTS=$($ADB shell "[ -d /storage/emulated/0/maplecar/966890039465/DIAGNOSTIC/VEHICLES/TOYOTA ] && echo 1 || echo 0" 2>/dev/null | tr -d '\r')
+if [ "$DB_EXISTS" = "1" ] && [ "$1" != "-f" ]; then
+    echo "[3/4] Database kendaraan (2.06 GB) sudah ada di HP. Melewati penyalinan (Gunakan './install_ke_hp.sh -f' jika ingin salin ulang)."
+else
+    echo "[3/4] Menyalin Database Mobil Hemat (2.06 GB) ke Memori Internal HP..."
+    echo "      (Menyalin merek Jepang, Korea, & modul Reset Servis... Mohon tunggu 1-2 menit)"
+    $ADB push "$DB_SRC" /storage/emulated/0/
+    # Create symlink for legacy compatibility without duplicating disk storage
+    $ADB shell "mkdir -p /storage/emulated/0/cnlaunch/X431Pro3S/966890039465/DIAGNOSTIC && ln -s /storage/emulated/0/maplecar/966890039465/DIAGNOSTIC/VEHICLES /storage/emulated/0/cnlaunch/X431Pro3S/966890039465/DIAGNOSTIC/VEHICLES 2>/dev/null || true"
+    echo "[+] Database selesai disalin ke: /storage/emulated/0/maplecar/"
+fi
 
 # 4. Launch Application
 echo "[4/4] Membuka aplikasi MAPLE CAR di layar HP..."

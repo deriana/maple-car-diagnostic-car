@@ -17,18 +17,24 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.core.content.ContextCompat
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
 import com.x431pro3s.core.common.AppLogger
 import com.x431pro3s.core.designsystem.X431ProTheme
 import com.x431pro3s.feature.bluetooth.BluetoothScreen
 import com.x431pro3s.feature.dashboard.DashboardScreen
 import com.x431pro3s.feature.diagnosis.DiagnosisScreen
+import com.x431pro3s.feature.ecu.EcuSelectionScreen
+import com.x431pro3s.feature.ecu.VehicleModelScreen
 import com.x431pro3s.feature.settings.SettingsScreen
 import com.x431pro3s.feature.vehicle.VehicleScreen
 import com.x431pro3s.feature.vin_scanner.VinScannerScreen
 import dagger.hilt.android.AndroidEntryPoint
+import java.net.URLDecoder
+import java.net.URLEncoder
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
@@ -123,19 +129,89 @@ fun X431ProAppNavHost() {
                 }
             )
         }
+
+        // 1. Brand Selection Screen (Toyota, Honda, Daihatsu, etc.)
         composable("vehicle") {
             VehicleScreen(
                 onSelectBrand = { brandId ->
-                    navController.navigate("diagnosis")
+                    navController.navigate("model_selection/$brandId")
                 },
                 onBack = { navController.popBackStack() }
             )
         }
-        composable("diagnosis") {
-            DiagnosisScreen(
+
+        // 2. Vehicle Model / Type Selection Screen (Avanza, Innova, Brio, Xenia, etc.)
+        composable(
+            route = "model_selection/{brandId}",
+            arguments = listOf(navArgument("brandId") { type = NavType.StringType })
+        ) { backStackEntry ->
+            val brandId = backStackEntry.arguments?.getString("brandId") ?: "TOYOTA"
+            VehicleModelScreen(
+                brandName = brandId,
+                onSelectModel = { modelName ->
+                    val encodedModel = URLEncoder.encode(modelName, "UTF-8")
+                    navController.navigate("ecu_selection/$brandId/$encodedModel")
+                },
                 onBack = { navController.popBackStack() }
             )
         }
+
+        // 3. ECU System Selection Screen (Engine/ECM, ABS, Airbag, TCM, EPS, BCM)
+        composable(
+            route = "ecu_selection/{brandId}/{modelName}",
+            arguments = listOf(
+                navArgument("brandId") { type = NavType.StringType },
+                navArgument("modelName") { type = NavType.StringType }
+            )
+        ) { backStackEntry ->
+            val brandId = backStackEntry.arguments?.getString("brandId") ?: "TOYOTA"
+            val rawModel = backStackEntry.arguments?.getString("modelName") ?: "General"
+            val modelName = try { URLDecoder.decode(rawModel, "UTF-8") } catch (e: Exception) { rawModel }
+
+            EcuSelectionScreen(
+                brandName = brandId,
+                modelName = modelName,
+                onSelectEcu = { ecuId, ecuName ->
+                    val encodedEcu = URLEncoder.encode(ecuName, "UTF-8")
+                    navController.navigate("diagnosis_session/$brandId/$rawModel/$encodedEcu")
+                },
+                onBack = { navController.popBackStack() }
+            )
+        }
+
+        // 4. Diagnostic Session (Read DTC, Clear DTC, Live Data, Actuation Test, Special Functions)
+        composable(
+            route = "diagnosis_session/{brandId}/{modelName}/{ecuName}",
+            arguments = listOf(
+                navArgument("brandId") { type = NavType.StringType },
+                navArgument("modelName") { type = NavType.StringType },
+                navArgument("ecuName") { type = NavType.StringType }
+            )
+        ) { backStackEntry ->
+            val brandId = backStackEntry.arguments?.getString("brandId") ?: "TOYOTA"
+            val rawModel = backStackEntry.arguments?.getString("modelName") ?: "Vehicle"
+            val rawEcu = backStackEntry.arguments?.getString("ecuName") ?: "ECM"
+            val modelName = try { URLDecoder.decode(rawModel, "UTF-8") } catch (e: Exception) { rawModel }
+            val ecuName = try { URLDecoder.decode(rawEcu, "UTF-8") } catch (e: Exception) { rawEcu }
+
+            DiagnosisScreen(
+                brandName = brandId,
+                modelName = modelName,
+                systemName = ecuName,
+                onBack = { navController.popBackStack() }
+            )
+        }
+
+        // Fallback generic diagnosis route
+        composable("diagnosis") {
+            DiagnosisScreen(
+                brandName = "Vehicle",
+                modelName = "Universal Scan",
+                systemName = "Engine Management System (ECM)",
+                onBack = { navController.popBackStack() }
+            )
+        }
+
         composable("vin_scanner") {
             VinScannerScreen(
                 onVinConfirmed = { vin ->
@@ -144,24 +220,33 @@ fun X431ProAppNavHost() {
                 onBack = { navController.popBackStack() }
             )
         }
+
         composable("bluetooth") {
             BluetoothScreen(
                 onBack = { navController.popBackStack() }
             )
         }
+
         composable("settings") {
             SettingsScreen(
                 onBack = { navController.popBackStack() }
             )
         }
+
         composable("special_functions") {
             VehicleScreen(
-                onSelectBrand = { navController.navigate("diagnosis") },
+                onSelectBrand = { brandId ->
+                    navController.navigate("model_selection/$brandId")
+                },
                 onBack = { navController.popBackStack() }
             )
         }
+
         composable("history") {
             DiagnosisScreen(
+                brandName = "Diagnostic History",
+                modelName = "Archived Scan",
+                systemName = "Historical Inspection Records",
                 onBack = { navController.popBackStack() }
             )
         }

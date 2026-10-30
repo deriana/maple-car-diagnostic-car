@@ -91,6 +91,9 @@ class DiagnosisViewModel @Inject constructor(
 
 @Composable
 fun DiagnosisScreen(
+    brandName: String = "Vehicle",
+    modelName: String = "Diagnostics",
+    systemName: String = "Engine Management System (ECM)",
     onBack: () -> Unit,
     viewModel: DiagnosisViewModel = hiltViewModel()
 ) {
@@ -103,8 +106,8 @@ fun DiagnosisScreen(
     Scaffold(
         topBar = {
             DiagnosticTopBar(
-                title = "Diagnostic Session",
-                subtitle = "Engine Management System (ECM)",
+                title = "$brandName $modelName",
+                subtitle = systemName,
                 onNavigationClick = onBack
             )
         }
