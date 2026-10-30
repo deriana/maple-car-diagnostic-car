@@ -64,7 +64,8 @@ fun DashboardScreen(
         DashboardMenuItem("Special Function", "Oil, EPB, SAS, Battery, Throttle", Icons.Default.Build, "special_functions"),
         DashboardMenuItem("Bluetooth Adapter", "EasyDiag / DBSCar Pairing", Icons.Default.Bluetooth, "bluetooth"),
         DashboardMenuItem("Diagnostic History", "Saved Scans & Records", Icons.Default.History, "history"),
-        DashboardMenuItem("Settings", "Units (Metric), Storage Path, Logger", Icons.Default.Settings, "settings")
+        DashboardMenuItem("Settings", "Units (Metric), Storage Path, Logger", Icons.Default.Settings, "settings"),
+        DashboardMenuItem("About", "Developer & System Information", Icons.Default.Info, "about")
     )
 
     Scaffold(

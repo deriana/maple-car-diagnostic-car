@@ -29,6 +29,7 @@ import com.x431pro3s.feature.dashboard.DashboardScreen
 import com.x431pro3s.feature.diagnosis.DiagnosisScreen
 import com.x431pro3s.feature.ecu.EcuSelectionScreen
 import com.x431pro3s.feature.ecu.VehicleModelScreen
+import com.x431pro3s.feature.settings.AboutScreen
 import com.x431pro3s.feature.settings.SettingsScreen
 import com.x431pro3s.feature.vehicle.VehicleScreen
 import com.x431pro3s.feature.vin_scanner.VinScannerScreen
@@ -275,6 +276,12 @@ fun X431ProAppNavHost() {
                 brandName = "Diagnostic History",
                 modelName = "Archived Scan",
                 systemName = "Historical Inspection Records",
+                onBack = { navController.popBackStack() }
+            )
+        }
+
+        composable("about") {
+            AboutScreen(
                 onBack = { navController.popBackStack() }
             )
         }
