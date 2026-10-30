@@ -1,5 +1,7 @@
 package com.x431pro3s.feature.vehicle
 
+import android.graphics.BitmapFactory
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -12,7 +14,10 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -26,6 +31,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
+import java.io.File
 import javax.inject.Inject
 
 @HiltViewModel
@@ -43,17 +49,24 @@ fun VehicleScreen(
     viewModel: VehicleViewModel = hiltViewModel()
 ) {
     val brands by viewModel.brands.collectAsState()
-    var selectedRegion by remember { mutableStateOf<VehicleRegion?>(null) }
+    var selectedRegion by remember { mutableStateOf(VehicleRegion.ASIA) }
+    var searchQuery by remember { mutableStateOf("") }
 
-    val filteredBrands = remember(brands, selectedRegion) {
-        if (selectedRegion == null) brands else brands.filter { it.region == selectedRegion }
+    val filteredBrands = remember(brands, selectedRegion, searchQuery) {
+        brands.filter { brand ->
+            val matchesRegion = brand.region == selectedRegion
+            val matchesSearch = if (searchQuery.isBlank()) true else {
+                brand.name.contains(searchQuery, ignoreCase = true)
+            }
+            matchesRegion && matchesSearch
+        }
     }
 
     Scaffold(
         topBar = {
             DiagnosticTopBar(
-                title = "Select Vehicle Brand",
-                subtitle = "Total Brands Available: ${brands.size}",
+                title = "Vehicle Selection",
+                subtitle = "Choose Manufacturer Diagnostic Module",
                 onNavigationClick = onBack
             )
         }
@@ -63,19 +76,13 @@ fun VehicleScreen(
                 .fillMaxSize()
                 .padding(paddingValues)
         ) {
+            // Region Filter Tabs
             ScrollableTabRow(
-                selectedTabIndex = when (selectedRegion) {
-                    null -> 0
-                    VehicleRegion.ASIA -> 1
-                    VehicleRegion.EUROPE -> 2
-                    VehicleRegion.AMERICA -> 3
-                    VehicleRegion.CHINA -> 4
-                    VehicleRegion.HEAVY_DUTY -> 5
-                },
-                edgePadding = 16.dp
+                selectedTabIndex = selectedRegion.ordinal,
+                edgePadding = 16.dp,
+                modifier = Modifier.fillMaxWidth()
             ) {
-                Tab(selected = selectedRegion == null, onClick = { selectedRegion = null }, text = { Text("ALL") })
-                Tab(selected = selectedRegion == VehicleRegion.ASIA, onClick = { selectedRegion = VehicleRegion.ASIA }, text = { Text("ASIA") })
+                Tab(selected = selectedRegion == VehicleRegion.ASIA, onClick = { selectedRegion = VehicleRegion.ASIA }, text = { Text("ASIA / WORKSHOP") })
                 Tab(selected = selectedRegion == VehicleRegion.EUROPE, onClick = { selectedRegion = VehicleRegion.EUROPE }, text = { Text("EUROPE") })
                 Tab(selected = selectedRegion == VehicleRegion.AMERICA, onClick = { selectedRegion = VehicleRegion.AMERICA }, text = { Text("AMERICA") })
                 Tab(selected = selectedRegion == VehicleRegion.CHINA, onClick = { selectedRegion = VehicleRegion.CHINA }, text = { Text("CHINA") })
@@ -90,22 +97,22 @@ fun VehicleScreen(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier.padding(24.dp)
                     ) {
-                        androidx.compose.foundation.Image(
-                            painter = androidx.compose.ui.res.painterResource(id = com.x431pro3s.core.designsystem.R.drawable.mascot_maple),
+                        Image(
+                            painter = painterResource(id = com.x431pro3s.core.designsystem.R.drawable.mascot_maple),
                             contentDescription = "Maple Mascot",
                             modifier = Modifier.size(130.dp)
                         )
                         Spacer(modifier = Modifier.height(16.dp))
                         Text(
-                            text = "Database Kendaraan Belum Ditemukan",
+                            text = "Tidak Ada Data Kendaraan di Tab Ini",
                             fontWeight = FontWeight.Bold,
                             fontSize = 17.sp,
                             color = MaterialTheme.colorScheme.primary
                         )
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
-                            text = "Salin folder 'maplecar' atau 'cnlaunch' ke memori internal HP (/sdcard/maplecar/) untuk memuat data scan mobil.",
-                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                            text = "Coba pilih tab 'ASIA / WORKSHOP' untuk melihat mobil Jepang/Korea & Reset Servis.",
+                            textAlign = TextAlign.Center,
                             fontSize = 13.sp,
                             color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
                         )
@@ -113,7 +120,7 @@ fun VehicleScreen(
                 }
             } else {
                 LazyVerticalGrid(
-                    columns = GridCells.Adaptive(minSize = 140.dp),
+                    columns = GridCells.Adaptive(minSize = 130.dp),
                     contentPadding = PaddingValues(16.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -121,37 +128,59 @@ fun VehicleScreen(
                 ) {
                     items(filteredBrands) { brand ->
                         Card(
-                            shape = RoundedCornerShape(10.dp),
+                            shape = RoundedCornerShape(12.dp),
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(100.dp)
+                                .height(125.dp)
                                 .clickable { onSelectBrand(brand.id) }
                         ) {
                             Column(
                                 modifier = Modifier
                                     .fillMaxSize()
-                                    .padding(12.dp),
+                                    .padding(8.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.Center
                             ) {
-                                Icon(
-                                    imageVector = Icons.Default.DirectionsCar,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(32.dp)
-                                )
+                                val bitmap = remember(brand.iconPath) {
+                                    val path = brand.iconPath
+                                    if (path != null && File(path).exists()) {
+                                        try {
+                                            BitmapFactory.decodeFile(path)?.asImageBitmap()
+                                        } catch (e: Exception) {
+                                            null
+                                        }
+                                    } else null
+                                }
+
+                                if (bitmap != null) {
+                                    Image(
+                                        bitmap = bitmap,
+                                        contentDescription = brand.name,
+                                        modifier = Modifier.size(54.dp)
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = Icons.Default.DirectionsCar,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(44.dp)
+                                    )
+                                }
+
                                 Spacer(modifier = Modifier.height(6.dp))
                                 Text(
                                     text = brand.name,
                                     fontWeight = FontWeight.Bold,
-                                    fontSize = 14.sp
+                                    fontSize = 12.sp,
+                                    maxLines = 1,
+                                    textAlign = TextAlign.Center
                                 )
                                 val latestVersion = brand.latestVersion
                                 if (latestVersion != null) {
                                     Text(
                                         text = latestVersion,
-                                        fontSize = 11.sp,
+                                        fontSize = 10.sp,
                                         color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
                                     )
                                 }

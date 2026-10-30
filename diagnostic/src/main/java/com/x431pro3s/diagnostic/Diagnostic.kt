@@ -102,14 +102,14 @@ class VehicleDatabaseLoader @Inject constructor() {
                 ?: emptyList()
 
             if (versions.isNotEmpty()) {
-                val iconFile = File(dir, "ICON.PNG")
+                val iconPath = findBrandIcon(dir)
                 val region = mapRegion(brandName)
                 brands.add(
                     VehicleBrand(
                         id = brandName,
                         name = brandName,
                         region = region,
-                        iconPath = if (iconFile.exists()) iconFile.absolutePath else null,
+                        iconPath = iconPath,
                         installedVersions = versions,
                         latestVersion = versions.firstOrNull()
                     )
@@ -120,12 +120,51 @@ class VehicleDatabaseLoader @Inject constructor() {
         brands.sortedBy { it.name }
     }
 
+    private fun findBrandIcon(dir: File): String? {
+        val candidateNames = listOf(
+            "ICON.PNG", "ICON.png", "icon.png",
+            "ICON_CN.PNG", "ICONCN.PNG",
+            "ICON_GZHONDA.PNG", "ICON_DFHONDA.PNG", "ICON_ACURA.PNG",
+            "${dir.name}.PNG", "${dir.name}.png"
+        )
+        for (c in candidateNames) {
+            val f = File(dir, c)
+            if (f.exists() && f.isFile) return f.absolutePath
+        }
+        val anyPng = dir.listFiles { f -> f.isFile && f.name.endsWith(".png", ignoreCase = true) }
+            ?.firstOrNull()
+        if (anyPng != null) return anyPng.absolutePath
+
+        val versions = dir.listFiles { f -> f.isDirectory && f.name.startsWith("V", ignoreCase = true) }
+        if (versions != null) {
+            for (v in versions) {
+                val vPng = v.listFiles { f -> f.isFile && f.name.endsWith(".png", ignoreCase = true) }
+                    ?.firstOrNull()
+                if (vPng != null) return vPng.absolutePath
+            }
+        }
+        return null
+    }
+
     private fun mapRegion(brandName: String): VehicleRegion {
+        val upper = brandName.uppercase()
         return when {
-            brandName in listOf("TOYOTA", "HONDA", "NISSAN", "MAZDA", "SUZUKI", "DAIHATSU", "MITSUBISHI", "HYUNDAI", "KIA", "SUBARU") -> VehicleRegion.ASIA
-            brandName in listOf("BENZ", "BMW", "AUDI", "VW", "PORSCHE", "VOLVO", "FIAT", "CITROEN", "PEUGEOT", "RENAULT", "SKODA") -> VehicleRegion.EUROPE
-            brandName in listOf("GM", "CHRYSLER", "FORD", "USAFORD", "CHEVROLET", "DODGE", "JEEP") -> VehicleRegion.AMERICA
-            brandName.startsWith("HD_") || brandName == "HEAVYDUTY" -> VehicleRegion.HEAVY_DUTY
+            upper in listOf(
+                "TOYOTA", "HONDA", "NISSAN", "MAZDA", "SUZUKI", "DAIHATSU",
+                "INDONESIADAIHATSU", "MITSUBISHI", "ISUZU", "HYUNDAI", "KIA",
+                "SUBARU", "PROTON", "PERODUA", "SGMW", "AUTOSEARCH", "DEMO", "EOBD2"
+            ) -> VehicleRegion.ASIA
+            upper in listOf(
+                "BENZ", "BMW", "AUDI", "VW", "PORSCHE", "VOLVO", "FIAT",
+                "CITROEN", "PEUGEOT", "RENAULT", "SKODA", "EUROFORD", "SEAT",
+                "LANDROVER", "JAGUAR", "OPEL", "VAUXHALL"
+            ) -> VehicleRegion.EUROPE
+            upper in listOf(
+                "GM", "CHRYSLER", "FORD", "USAFORD", "CHEVROLET", "DODGE",
+                "JEEP", "BUICK", "CADILLAC", "LINCOLN"
+            ) -> VehicleRegion.AMERICA
+            upper.startsWith("HD_") || upper == "HEAVYDUTY" -> VehicleRegion.HEAVY_DUTY
+            upper.startsWith("RESET") -> VehicleRegion.ASIA // Display on main workshop list
             else -> VehicleRegion.CHINA
         }
     }
